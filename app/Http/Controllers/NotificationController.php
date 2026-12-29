@@ -23,11 +23,12 @@ class NotificationController extends Controller
 
     /**
      * Student: full list of active notifications
+     * (global announcements + this student's personal notifications)
      * Route: GET /student/notifications
      */
     public function studentIndex()
     {
-        $notifications = Notification::where('is_active', true)
+        $notifications = Notification::visibleTo(Auth::id())
             ->latest()
             ->get();
 
@@ -36,11 +37,14 @@ class NotificationController extends Controller
 
     /**
      * JSON feed for the DataTable
+     * Only global announcements — personal "order ready" notifications
+     * are auto-generated and would just clutter the management list.
      * Route: GET /{role}/notifications/data
      */
     public function data()
     {
         $notifications = Notification::with('creator')
+            ->whereNull('user_id')
             ->latest()
             ->get()
             ->map(function ($n) {
@@ -50,6 +54,7 @@ class NotificationController extends Controller
                     'message'    => $n->message,
                     'is_active'  => $n->is_active,
                     'creator'    => $n->creator->name ?? '—',
+                    'can_manage' => Auth::user()->role === 'admin' || $n->created_by === Auth::id(),
                     'created_at' => $n->created_at->format('M j, Y g:i A'),
                 ];
             });
@@ -85,6 +90,13 @@ class NotificationController extends Controller
      */
     public function update(Request $request, Notification $notification)
     {
+        abort_if(!is_null($notification->user_id), 403, 'Personal notifications cannot be edited.');
+        abort_unless(
+            Auth::user()->role === 'admin' || $notification->created_by === Auth::id(),
+            403,
+            'You do not have permission to edit this notification.'
+        );
+
         $validated = $request->validate([
             'title'     => 'required|string|max:150',
             'message'   => 'required|string|max:1000',
@@ -106,6 +118,13 @@ class NotificationController extends Controller
      */
     public function destroy(Notification $notification)
     {
+        abort_if(!is_null($notification->user_id), 403, 'Personal notifications cannot be deleted.');
+        abort_unless(
+            Auth::user()->role === 'admin' || $notification->created_by === Auth::id(),
+            403,
+            'You do not have permission to delete this notification.'
+        );
+
         $notification->delete();
 
         return response()->json(['success' => true]);
@@ -113,11 +132,12 @@ class NotificationController extends Controller
 
     /**
      * Active notifications for the student bell dropdown (shared partial)
+     * Global announcements + this student's personal notifications.
      * Route: GET /notifications/active
      */
     public function active()
     {
-        $notifications = Notification::where('is_active', true)
+        $notifications = Notification::visibleTo(Auth::id())
             ->latest()
             ->take(10)
             ->get();

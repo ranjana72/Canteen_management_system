@@ -33,6 +33,7 @@
             <select name="role"
                 class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-orange-400">
                 <option value="student" {{ old('role', $user->role) === 'student' ? 'selected' : '' }}>Student</option>
+                <option value="kitchen" {{ old('role', $user->role) === 'kitchen' ? 'selected' : '' }}>Kitchen Staff</option>
                 <option value="admin"   {{ old('role', $user->role) === 'admin'   ? 'selected' : '' }}>Admin</option>
             </select>
         </div>

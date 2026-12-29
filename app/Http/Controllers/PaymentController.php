@@ -6,6 +6,8 @@ use App\Models\Order;
 use App\Models\Payment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class PaymentController extends Controller
 {
@@ -30,63 +32,82 @@ class PaymentController extends Controller
      */
     public function create(Request $request)
     {
+        // Only students start payments themselves; staff record/confirm them.
+        if (Auth::user()->role !== 'student') {
+            abort(403);
+        }
+
         $order = Order::findOrFail($request->order_id);
 
         // Student can only pay for their own orders
-        if (Auth::user()->role === 'student' && $order->user_id !== Auth::id()) {
+        if ($order->user_id !== Auth::id()) {
             abort(403, 'You can only pay for your own orders.');
         }
 
-        $view = Auth::user()->role === 'admin'
-            ? 'admin.payments.create'
-            : 'student.payments.create';
-
-        return view($view, compact('order'));
+        return view('student.payments.create', compact('order'));
     }
 
     /**
-     * store() — Record a new payment for an order
+     * store() — Record a new payment for an order (cash or bank QR).
+     * Both start as "pending". Staff mark them paid after receiving the money
+     * or verifying the bank record. The bank reference number is recorded by
+     * staff, never by the student.
      */
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'order_id'       => 'required|exists:orders,id',
-            'amount'         => 'required|numeric|min:0',
-            'method'         => 'required|in:cash,online',
-            'transaction_id' => 'nullable|string|max:100',
+            'order_id' => 'required|exists:orders,id',
+            'method'   => 'required|in:cash,qr',
         ]);
 
-        $order = Order::findOrFail($validated['order_id']);
+        $isCash = $validated['method'] === 'cash';
 
-        // Student can only pay for their own orders
-        if (Auth::user()->role === 'student' && $order->user_id !== Auth::id()) {
-            abort(403, 'You can only pay for your own orders.');
-        }
+        $order = DB::transaction(function () use ($validated) {
+            $order = Order::whereKey($validated['order_id'])->lockForUpdate()->firstOrFail();
 
-        $status = 'pending';
-        $paidAt = null;
+            // Student can only pay for their own orders
+            if ($order->user_id !== Auth::id()) {
+                abort(403, 'You can only pay for your own orders.');
+            }
 
-        if ($validated['method'] === 'cash') {
-            $status = 'paid';
-            $paidAt = now();
-        }
+            // A cancelled order cannot be paid
+            if ($order->status === 'cancelled') {
+                throw ValidationException::withMessages([
+                    'order_id' => 'A cancelled order cannot be paid.',
+                ]);
+            }
 
-        Payment::create([
-            'order_id'       => $validated['order_id'],
-            'user_id'        => Auth::id(),
-            'amount'         => $validated['amount'],
-            'method'         => $validated['method'],
-            'status'         => $status,
-            'transaction_id' => $validated['transaction_id'] ?? null,
-            'paid_at'        => $paidAt,
-        ]);
+            // Block a second payment if one is already pending or paid
+            $alreadyPaid = Payment::where('order_id', $order->id)
+                ->whereIn('status', ['pending', 'paid'])
+                ->exists();
 
-        $route = Auth::user()->role === 'admin'
-            ? 'admin.payments.index'
-            : 'student.payments.index';
+            if ($alreadyPaid) {
+                throw ValidationException::withMessages([
+                    'order_id' => 'This order already has a payment.',
+                ]);
+            }
 
-        return redirect()->route($route)
-                         ->with('success', 'Payment recorded successfully.');
+            // Money has not been received yet, so every new payment starts as pending.
+            // Any transaction_id sent by the client is ignored on purpose.
+            Payment::create([
+                'order_id'       => $order->id,
+                'user_id'        => $order->user_id,
+                'amount'         => $order->total_amount,   // always from the order, never from the form
+                'method'         => $validated['method'],
+                'status'         => 'pending',
+                'transaction_id' => null,
+                'paid_at'        => null,
+            ]);
+
+            return $order;
+        });
+
+        $message = $isCash
+            ? 'Order saved. Please pay Rs. ' . number_format($order->total_amount, 2) . ' in cash at the counter when you collect it.'
+            : 'Payment submitted. The canteen will verify the bank record and mark it paid.';
+
+        return redirect()->route('student.payments.index')->with('success', $message);
     }
 
     /**
@@ -99,13 +120,14 @@ class PaymentController extends Controller
             abort(403);
         }
 
-        $payment->load(['order.orderItems.menuItem', 'user']);
+        if (Auth::user()->role === 'admin') {
+            $payment->load(['order.orderItems.menuItem', 'user']);
 
-        $view = Auth::user()->role === 'admin'
-            ? 'admin.payments.show'
-            : 'student.payments.show';
+            return view('admin.payments.show', compact('payment'));
+        }
 
-        return view($view, compact('payment'));
+        // Students see payment status on their order page.
+        return redirect()->route('student.orders.show', $payment->order_id);
     }
 
     /**
@@ -129,28 +151,116 @@ class PaymentController extends Controller
             abort(403);
         }
 
-        $validated = $request->validate([
-            'status'         => 'required|in:pending,paid,failed',
-            'transaction_id' => 'nullable|string|max:100',
-        ]);
-
-        if ($validated['status'] === 'paid' && !$payment->paid_at) {
-            $validated['paid_at'] = now();
+        if ($request->filled('transaction_id')) {
+            $request->merge([
+                'transaction_id' => trim((string) $request->input('transaction_id')),
+            ]);
         }
 
-        $payment->update($validated);
+        $validated = $request->validate([
+            'status'         => 'required|in:pending,paid,failed',
+            'transaction_id' => 'nullable|string|max:100|unique:payments,transaction_id,' . $payment->id,
+        ]);
+
+        DB::transaction(function () use ($payment, $validated) {
+            $lockedPayment = Payment::with('order')->whereKey($payment->id)->lockForUpdate()->firstOrFail();
+
+            $reference = $validated['transaction_id'] ?? $lockedPayment->transaction_id;
+
+            if ($validated['status'] === 'paid' && $lockedPayment->method === 'qr' && blank($reference)) {
+                throw ValidationException::withMessages([
+                    'transaction_id' => 'Enter the bank reference number before marking a QR payment as paid.',
+                ]);
+            }
+
+            if ($validated['status'] === 'paid' && $lockedPayment->order?->status === 'cancelled') {
+                throw ValidationException::withMessages([
+                    'status' => 'Cannot mark a payment as paid for a cancelled order.',
+                ]);
+            }
+
+            $lockedPayment->update([
+                'status'         => $validated['status'],
+                'transaction_id' => filled($reference) ? $reference : $lockedPayment->transaction_id,
+                'paid_at'        => $validated['status'] === 'paid'
+                    ? ($lockedPayment->paid_at ?? now())
+                    : null,
+            ]);
+        });
 
         return redirect()->route('admin.payments.show', $payment)
                          ->with('success', 'Payment status updated.');
     }
 
     /**
-     * destroy() — Delete a payment record (admin only)
+     * updateStatus() — Kitchen or admin confirms a pending payment.
+     * Cash: money was handed over at the counter.
+     * QR:   staff verified the bank record and enter the reference number.
+     */
+    public function updateStatus(Request $request, Payment $payment)
+    {
+        abort_unless(in_array(Auth::user()->role, ['admin', 'kitchen']), 403);
+
+        if ($request->filled('transaction_id')) {
+            $request->merge([
+                'transaction_id' => trim((string) $request->input('transaction_id')),
+            ]);
+        }
+
+        $validated = $request->validate([
+            'status'         => 'required|in:paid,failed',
+            'transaction_id' => 'nullable|string|max:100|unique:payments,transaction_id,' . $payment->id,
+        ]);
+
+        $lockedPayment = DB::transaction(function () use ($payment, $validated) {
+            $lockedPayment = Payment::with('order')->whereKey($payment->id)->lockForUpdate()->firstOrFail();
+
+            // Only a pending payment can be confirmed or rejected
+            if ($lockedPayment->status !== 'pending') {
+                throw ValidationException::withMessages([
+                    'status' => 'This payment is already marked as ' . $lockedPayment->status . '.',
+                ]);
+            }
+
+            $reference = $validated['transaction_id'] ?? $lockedPayment->transaction_id;
+
+            if ($validated['status'] === 'paid' && $lockedPayment->method === 'qr' && blank($reference)) {
+                throw ValidationException::withMessages([
+                    'transaction_id' => 'Enter the bank reference number before marking this QR payment as paid.',
+                ]);
+            }
+
+            if ($validated['status'] === 'paid' && $lockedPayment->order?->status === 'cancelled') {
+                throw ValidationException::withMessages([
+                    'status' => 'Cannot mark a payment as paid for a cancelled order.',
+                ]);
+            }
+
+            $lockedPayment->update([
+                'status'         => $validated['status'],
+                'transaction_id' => filled($reference) ? $reference : $lockedPayment->transaction_id,
+                'paid_at'        => $validated['status'] === 'paid' ? now() : null,
+            ]);
+
+            return $lockedPayment;
+        });
+
+        return back()->with('success', 'Payment for ' . ($lockedPayment->order->order_number ?? '') . ' marked as ' . $validated['status'] . '.');
+    }
+
+    /**
+     * destroy() — Delete a payment record (admin only).
+     * Paid payments are financial records and must never be deleted.
      */
     public function destroy(Payment $payment)
     {
         if (Auth::user()->role !== 'admin') {
             abort(403);
+        }
+
+        if ($payment->status === 'paid') {
+            return redirect()->route('admin.payments.index')
+                             ->with('error', 'Paid payments are financial records and cannot be deleted.');
         }
 
         $payment->delete();

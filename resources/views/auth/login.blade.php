@@ -60,9 +60,14 @@
 
                 {{-- Password --}}
                 <div>
-                    <label for="password" class="block text-[13px] font-semibold text-[#1a1a1a] mb-1.5">
-                        Password
-                    </label>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label for="password" class="block text-[13px] font-semibold text-[#1a1a1a]">
+                            Password
+                        </label>
+                        <a href="{{ route('password.request') }}" class="text-[12px] font-medium text-[#0047AB] hover:underline">
+                            Forgot password?
+                        </a>
+                    </div>
 
                     <div class="relative">
                         <input

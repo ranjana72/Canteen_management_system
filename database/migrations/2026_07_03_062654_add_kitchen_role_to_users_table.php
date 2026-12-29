@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -12,12 +13,27 @@ return new class extends Migration
      */
     public function up(): void
     {
-        // MySQL requires redefining the full enum to add a new value
-        \DB::statement("ALTER TABLE users MODIFY COLUMN role ENUM('admin', 'student', 'kitchen') NOT NULL");
+        if (DB::connection()->getDriverName() === 'mysql') {
+            // MySQL requires redefining the full enum to add a new value
+            DB::statement("ALTER TABLE users MODIFY COLUMN role ENUM('admin', 'student', 'kitchen') NOT NULL");
+            return;
+        }
+
+        // Portable fallback (e.g. SQLite used by the test suite)
+        Schema::table('users', function (Blueprint $table) {
+            $table->enum('role', ['admin', 'student', 'kitchen'])->change();
+        });
     }
 
     public function down(): void
     {
-        \DB::statement("ALTER TABLE users MODIFY COLUMN role ENUM('admin', 'student') NOT NULL");
+        if (DB::connection()->getDriverName() === 'mysql') {
+            DB::statement("ALTER TABLE users MODIFY COLUMN role ENUM('admin', 'student') NOT NULL");
+            return;
+        }
+
+        Schema::table('users', function (Blueprint $table) {
+            $table->enum('role', ['admin', 'student'])->change();
+        });
     }
 };

@@ -91,24 +91,34 @@
         const storeUrl  = "{{ route($rolePrefix . '.notifications.store') }}";
         const csrfToken = "{{ csrf_token() }}";
 
+        const escapeText = $.fn.dataTable.render.text().display;
+
         const table = $('#notifications-table').DataTable({
             ajax: { url: dataUrl, dataSrc: 'data' },
             columns: [
-                { data: 'title' },
-                { data: 'message', render: function (data) {
-                    return data.length > 60 ? data.substring(0, 60) + '…' : data;
+                { data: 'title', render: $.fn.dataTable.render.text() },
+                { data: 'message', render: function (data, type) {
+                    const text = String(data ?? '');
+                    if (type !== 'display') {
+                        return text;
+                    }
+                    const truncated = text.length > 60 ? text.substring(0, 60) + '…' : text;
+                    return escapeText(truncated);
                 }},
                 { data: 'is_active', render: function (data) {
                     return data
                         ? '<span class="px-2 py-1 rounded-full text-[11px] font-semibold bg-green-50 text-green-700 border border-green-200">Active</span>'
                         : '<span class="px-2 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-500">Inactive</span>';
                 }},
-                { data: 'creator' },
-                { data: 'created_at' },
+                { data: 'creator', render: $.fn.dataTable.render.text() },
+                { data: 'created_at', render: $.fn.dataTable.render.text() },
                 { data: null, orderable: false, render: function (row) {
+                    if (!row.can_manage) {
+                        return '<span class="text-[12px] text-slate-400">View only</span>';
+                    }
                     return `
-                        <button class="btn-edit text-[12px] font-semibold text-blue-600 hover:underline mr-3" data-id="${row.id}" data-title="${row.title.replace(/"/g, '&quot;')}" data-message="${row.message.replace(/"/g, '&quot;')}" data-active="${row.is_active ? 1 : 0}">Edit</button>
-                        <button class="btn-delete text-[12px] font-semibold text-red-600 hover:underline" data-id="${row.id}">Delete</button>
+                        <button type="button" class="btn-edit text-[12px] font-semibold text-blue-600 hover:underline mr-3">Edit</button>
+                        <button type="button" class="btn-delete text-[12px] font-semibold text-red-600 hover:underline">Delete</button>
                     `;
                 }},
             ],
@@ -130,7 +140,7 @@
                 idField.value = data.id;
                 titleField.value = data.title;
                 messageField.value = data.message;
-                activeField.checked = data.active === '1' || data.active === 1;
+                activeField.checked = Boolean(data.is_active);
             } else {
                 modalTitle.textContent = 'Add Notification';
                 activeField.checked = true;
@@ -147,16 +157,15 @@
         document.getElementById('btn-cancel-modal').addEventListener('click', closeModal);
 
         $('#notifications-table tbody').on('click', '.btn-edit', function () {
-            openModal('edit', {
-                id: this.dataset.id,
-                title: this.dataset.title,
-                message: this.dataset.message,
-                active: this.dataset.active,
-            });
+            const row = table.row($(this).closest('tr')).data();
+            if (!row) return;
+            openModal('edit', row);
         });
 
         $('#notifications-table tbody').on('click', '.btn-delete', function () {
-            const id = this.dataset.id;
+            const row = table.row($(this).closest('tr')).data();
+            if (!row) return;
+            const id = row.id;
 
             Swal.fire({
                 title: 'Delete this notification?',
@@ -167,19 +176,23 @@
                 confirmButtonText: 'Delete',
             }).then((result) => {
                 if (result.isConfirmed) {
-                    fetch(`${dataUrl.replace('/data', '')}/${id}`, {
+                    fetch(`${dataUrl.replace('/data', '')}/${encodeURIComponent(id)}`, {
                         method: 'DELETE',
                         headers: {
                             'X-CSRF-TOKEN': csrfToken,
                             'Accept': 'application/json',
                         },
                     })
-                    .then(res => res.json())
+                    .then(async res => {
+                        const payload = await res.json().catch(() => ({}));
+                        if (!res.ok) throw new Error(payload.message || 'Could not delete notification.');
+                        return payload;
+                    })
                     .then(() => {
                         table.ajax.reload();
                         Swal.fire('Deleted', 'Notification removed.', 'success');
                     })
-                    .catch(() => Swal.fire('Error', 'Could not delete notification.', 'error'));
+                    .catch(err => Swal.fire('Error', err.message || 'Could not delete notification.', 'error'));
                 }
             });
         });
@@ -189,7 +202,7 @@
 
             const id = idField.value;
             const isEdit = !!id;
-            const url = isEdit ? `${dataUrl.replace('/data', '')}/${id}` : storeUrl;
+            const url = isEdit ? `${dataUrl.replace('/data', '')}/${encodeURIComponent(id)}` : storeUrl;
             const method = isEdit ? 'PUT' : 'POST';
 
             fetch(url, {
@@ -205,7 +218,11 @@
                     is_active: activeField.checked ? 1 : 0,
                 }),
             })
-            .then(res => res.json())
+            .then(async res => {
+                const payload = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(payload.message || 'Could not save notification.');
+                return payload;
+            })
             .then(() => {
                 closeModal();
                 table.ajax.reload();
@@ -216,7 +233,7 @@
                     showConfirmButton: false,
                 });
             })
-            .catch(() => Swal.fire('Error', 'Could not save notification.', 'error'));
+            .catch(err => Swal.fire('Error', err.message || 'Could not save notification.', 'error'));
         });
 
     });

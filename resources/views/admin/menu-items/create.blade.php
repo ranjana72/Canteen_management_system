@@ -57,48 +57,78 @@
                 @error('price') <p class="mt-1 text-xs text-red-500">{{ $message }}</p> @enderror
             </div>
 
+            {{-- Stock quantity --}}
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">
+                    Stock quantity <span class="text-red-400">*</span>
+                </label>
+                <input type="number" name="stock" value="{{ old('stock', 0) }}"
+                    min="0" max="100000" step="1" required
+                    class="w-full px-4 py-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-400
+                           {{ $errors->has('stock') ? 'border-red-400 bg-red-50' : 'border-gray-300' }}">
+                <p class="mt-1 text-xs text-gray-400">
+                    How many plates are available right now. Stock is reduced automatically when orders are placed and restored when an order is cancelled. 0 means out of stock.
+                </p>
+                @error('stock') <p class="mt-1 text-xs text-red-500">{{ $message }}</p> @enderror
+            </div>
+
+            {{-- Max per order --}}
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">
+                    Max per order <span class="text-gray-400 font-normal">(optional)</span>
+                </label>
+                <input type="number" name="max_quantity" value="{{ old('max_quantity') }}"
+                    min="1" max="100" placeholder="No limit"
+                    class="w-full px-4 py-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-400
+                           {{ $errors->has('max_quantity') ? 'border-red-400 bg-red-50' : 'border-gray-300' }}">
+                <p class="mt-1 text-xs text-gray-400">
+                    The most plates of this item one student can order at once (1 to 100). Leave empty for no limit.
+                </p>
+                @error('max_quantity') <p class="mt-1 text-xs text-red-500">{{ $message }}</p> @enderror
+            </div>
+
             {{-- Image upload --}}
-<div>
-    <label class="block text-sm font-medium text-gray-700 mb-1">
-        Food photo <span class="text-gray-400 font-normal">(optional)</span>
-    </label>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">
+                    Food photo <span class="text-gray-400 font-normal">(optional)</span>
+                </label>
 
-    <div class="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center hover:border-orange-400 transition cursor-pointer"
-         onclick="document.getElementById('image-input').click()">
+                <div class="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center hover:border-orange-400 transition cursor-pointer"
+                     onclick="document.getElementById('image-input').click()">
 
-        {{-- Image Preview --}}
-        <div id="preview-container" class="hidden mb-3">
-            <img
-                id="image-preview"
-                src=""
-                alt="Preview"
-                class="h-32 mx-auto rounded-lg object-cover"
-            >
-        </div>
+                    {{-- Image Preview --}}
+                    <div id="preview-container" class="hidden mb-3">
+                        <img
+                            id="image-preview"
+                            src=""
+                            alt="Preview"
+                            class="h-32 mx-auto rounded-lg object-cover"
+                        >
+                    </div>
 
-        {{-- Upload Placeholder --}}
-        <div id="upload-placeholder">
-            <div class="text-3xl mb-2">📷</div>
-            <p class="text-sm text-gray-500">Click to upload photo</p>
-            <p class="text-xs text-gray-400 mt-1">
-                JPG, PNG, WEBP — max 2MB
-            </p>
-        </div>
+                    {{-- Upload Placeholder --}}
+                    <div id="upload-placeholder">
+                        <div class="text-3xl mb-2">📷</div>
+                        <p class="text-sm text-gray-500">Click to upload photo</p>
+                        <p class="text-xs text-gray-400 mt-1">
+                            JPG, PNG, WEBP — max 2MB
+                        </p>
+                    </div>
 
-        <input
-            type="file"
-            name="image"
-            id="image-input"
-            accept="image/*"
-            class="hidden"
-            onchange="previewImage(this)"
-        >
-    </div>
+                    <input
+                        type="file"
+                        name="image"
+                        id="image-input"
+                        accept="image/*"
+                        class="hidden"
+                        onchange="previewImage(this)"
+                    >
+                </div>
 
-    @error('image')
-        <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
-    @enderror
-</div>
+                @error('image')
+                    <p class="mt-1 text-xs text-red-500">{{ $message }}</p>
+                @enderror
+            </div>
 
             {{-- Availability --}}
             <div>
@@ -141,7 +171,7 @@
                    class="px-5 py-2.5 text-sm text-gray-500 hover:text-gray-700 border border-gray-200 rounded-lg transition">
                     Cancel
                 </a>
-                
+
             </div>
 
         </form>
@@ -187,8 +217,12 @@ function previewImage(input) {
 
             document.getElementById('upload-placeholder').classList.add('hidden');
 
-            document.getElementById('card-image-preview').innerHTML =
-                '<img src="' + e.target.result + '" class="w-full h-48 object-cover">';
+            const cardPreview = document.getElementById('card-image-preview');
+            cardPreview.textContent = '';
+            const previewImg = document.createElement('img');
+            previewImg.src = e.target.result;
+            previewImg.className = 'w-full h-48 object-cover';
+            cardPreview.appendChild(previewImg);
         };
 
         reader.readAsDataURL(input.files[0]);

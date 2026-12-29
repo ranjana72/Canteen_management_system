@@ -19,15 +19,29 @@ class RoleMiddleware
      */
     public function handle(Request $request, Closure $next, string $role): Response
     {
-        // If not logged in at all, send to login page
+        // If not logged in at all, return 401 for JSON or send to login page
         if (!auth()->check()) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Unauthenticated.'], 401);
+            }
+
             return redirect()->route('login');
         }
 
-        // If logged in but wrong role, send to their own dashboard
-        if (auth()->user()->role !== $role) {
-            return redirect()->route(auth()->user()->role . '.dashboard')
-                             ->with('error', 'You do not have permission to access that page.');
+        $userRole = auth()->user()->role;
+
+        // If logged in but wrong role, return 403 for JSON or send to their own dashboard
+        if ($userRole !== $role) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'You do not have permission to access this resource.'], 403);
+            }
+
+            if (in_array($userRole, ['admin', 'kitchen', 'student'], true)) {
+                return redirect()->route($userRole . '.dashboard')
+                                 ->with('error', 'You do not have permission to access that page.');
+            }
+
+            abort(403, 'You do not have permission to access that page.');
         }
 
         return $next($request);

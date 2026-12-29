@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Feedback;
 use App\Models\MenuItem;
+use App\Models\Notification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -31,9 +32,11 @@ class KitchenController extends Controller
         $activeCount    = $pendingCount + $preparingCount + $readyCount;
 
         // ---------------------------------------------------
-        // Today's sales — sum of paid orders placed today
+        // Today's sales — sum of non-cancelled orders placed today
         // ---------------------------------------------------
-        $todaysOrders = Order::whereDate('created_at', today())->get();
+        $todaysOrders = Order::whereDate('created_at', today())
+                             ->where('status', '!=', 'cancelled')
+                             ->get();
         $todaysSales  = $todaysOrders->sum('total_amount');
         $todaysCount  = $todaysOrders->count();
 
@@ -65,6 +68,7 @@ class KitchenController extends Controller
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->join('menu_items', 'menu_items.id', '=', 'order_items.menu_item_id')
             ->whereDate('orders.created_at', today())
+            ->where('orders.status', '!=', 'cancelled')
             ->select('menu_items.name', DB::raw('SUM(order_items.quantity) as total_qty'))
             ->groupBy('menu_items.name')
             ->orderByDesc('total_qty')
@@ -79,7 +83,9 @@ class KitchenController extends Controller
                                  ->take(5)
                                  ->get();
 
-        return view('kitchen.dashboard', compact(
+        // View file is named Dashboard.blade.php — keep exact case so it also
+        // resolves on case-sensitive Linux servers.
+        return view('kitchen.Dashboard', compact(
             'activeOrders',
             'pendingCount',
             'preparingCount',
@@ -116,23 +122,69 @@ class KitchenController extends Controller
      */
     public function confirm(Order $order)
     {
-        $order->update(['status' => 'confirmed']);
+        $updated = DB::transaction(function () use ($order) {
+            $lockedOrder = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedOrder->status !== 'pending') {
+                return false;
+            }
+
+            $lockedOrder->update(['status' => 'confirmed']);
+            return true;
+        });
+
+        if (!$updated) {
+            return back()->with('error', "Order {$order->order_number} can only be accepted while pending.");
+        }
 
         return back()->with('success', "Order {$order->order_number} accepted — now preparing.");
     }
 
     /**
-     * Mark order as ready — food is prepared
+     * Mark order as ready — food is prepared, and the student gets a
+     * personal notification in their bell icon.
      * Route: PATCH /kitchen/orders/{order}/ready
      */
     public function markReady(Order $order)
     {
-        $order->update([
-            'status'   => 'ready',
-            'ready_at' => now(),
-        ]);
+        $result = DB::transaction(function () use ($order) {
+            $lockedOrder = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
 
-        return back()->with('success', "Order {$order->order_number} is ready for pickup!");
+            // Already ready? Don't send the same notification twice.
+            if ($lockedOrder->status === 'ready') {
+                return 'already_ready';
+            }
+
+            if ($lockedOrder->status !== 'confirmed') {
+                return 'invalid';
+            }
+
+            $lockedOrder->update([
+                'status'   => 'ready',
+                'ready_at' => now(),
+            ]);
+
+            Notification::create([
+                'created_by' => auth()->id(),          // the kitchen user who clicked Ready
+                'user_id'    => $lockedOrder->user_id, // only this student will see it
+                'order_id'   => $lockedOrder->id,
+                'title'      => 'Your food is ready!',
+                'message'    => "Your order {$lockedOrder->order_number} is ready. Please collect it from the counter.",
+                'is_active'  => true,
+            ]);
+
+            return 'ok';
+        });
+
+        if ($result === 'already_ready') {
+            return back()->with('success', "Order {$order->order_number} is already marked ready.");
+        }
+
+        if ($result === 'invalid') {
+            return back()->with('error', "Order {$order->order_number} must be confirmed before marking ready.");
+        }
+
+        return back()->with('success', "Order {$order->order_number} is ready for pickup! Student notified.");
     }
 
     /**
@@ -141,9 +193,23 @@ class KitchenController extends Controller
      */
     public function markDelivered(Order $order)
     {
-        $order->update([
-            'status' => 'delivered',
-        ]);
+        $updated = DB::transaction(function () use ($order) {
+            $lockedOrder = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedOrder->status !== 'ready') {
+                return false;
+            }
+
+            $lockedOrder->update([
+                'status' => 'delivered',
+            ]);
+
+            return true;
+        });
+
+        if (!$updated) {
+            return back()->with('error', "Order {$order->order_number} must be ready before marking delivered.");
+        }
 
         return back()->with('success', "Order {$order->order_number} marked as delivered.");
     }

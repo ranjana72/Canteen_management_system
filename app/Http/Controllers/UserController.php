@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rules\Password;
 
 class UserController extends Controller
 {
@@ -38,12 +39,18 @@ class UserController extends Controller
         $validated = $request->validate([
             'name'     => 'required|string|max:100',
             'email'    => 'required|email|max:150|unique:users,email',
-            'password' => 'required|string|min:8|confirmed',   // needs password_confirmation field
-            'role'     => 'required|in:admin,student',
+            'password' => ['required', 'string', 'confirmed', Password::defaults()],
+            'role'     => 'required|in:admin,kitchen,student',
         ]);
 
-        // Password is auto-hashed by the User model cast
-        User::create($validated);
+        // Password is auto-hashed by the User model cast; assign role explicitly
+        $user = new User([
+            'name'     => $validated['name'],
+            'email'    => $validated['email'],
+            'password' => $validated['password'],
+        ]);
+        $user->role = $validated['role'];
+        $user->save();
 
         return redirect()->route('admin.users.index')
                          ->with('success', 'User created successfully.');
@@ -81,10 +88,20 @@ class UserController extends Controller
         $validated = $request->validate([
             'name'  => 'required|string|max:100',
             'email' => 'required|email|max:150|unique:users,email,' . $user->id,  // ignore current user's own email
-            'role'  => 'required|in:admin,student',
+            'role'  => 'required|in:admin,kitchen,student',
         ]);
 
-        $user->update($validated);
+        if ($user->role === 'admin' && $validated['role'] !== 'admin' && User::where('role', 'admin')->count() <= 1) {
+            return redirect()->route('admin.users.index')
+                             ->with('error', 'The last admin account cannot be demoted.');
+        }
+
+        $user->fill([
+            'name'  => $validated['name'],
+            'email' => $validated['email'],
+        ]);
+        $user->role = $validated['role'];
+        $user->save();
 
         return redirect()->route('admin.users.index')
                          ->with('success', 'User updated successfully.');
@@ -96,6 +113,23 @@ class UserController extends Controller
      */
     public function destroy(User $user)
     {
+        if ($user->id === auth()->id()) {
+            return redirect()->route('admin.users.index')
+                             ->with('error', 'You cannot delete your own account.');
+        }
+
+        if ($user->role === 'admin' && User::where('role', 'admin')->count() <= 1) {
+            return redirect()->route('admin.users.index')
+                             ->with('error', 'The last admin account cannot be deleted.');
+        }
+
+        // Orders, payments and feedback are financial/history records.
+        // Deleting the user would cascade-delete them, so block it.
+        if ($user->orders()->exists() || $user->payments()->exists() || $user->feedbacks()->exists()) {
+            return redirect()->route('admin.users.index')
+                             ->with('error', 'This user has order, payment or feedback history and cannot be deleted.');
+        }
+
         $user->delete();
 
         return redirect()->route('admin.users.index')

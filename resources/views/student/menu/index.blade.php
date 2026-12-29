@@ -6,7 +6,8 @@
 <div class="flex items-center justify-between mb-6">
     <div>
         <h1 class="text-2xl font-bold text-slate-800">Menu</h1>
-        <p class="text-[13px] text-slate-400 mt-1">{{ now()->format('l, F j') }} &middot; {{ $menuItems->where('is_available', true)->count() }} {{ Str::plural('item', $menuItems->where('is_available', true)->count()) }} available</p>
+        @php $availableCount = $menuItems->filter(fn ($item) => $item->isOrderable())->count(); @endphp
+        <p class="text-[13px] text-slate-400 mt-1">{{ now()->format('l, F j') }} &middot; {{ $availableCount }} {{ Str::plural('item', $availableCount) }} available</p>
     </div>
 
     <a href="{{ route('student.orders.create') }}"

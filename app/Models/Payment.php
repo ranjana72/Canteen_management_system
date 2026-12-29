@@ -9,22 +9,21 @@ class Payment extends Model
 {
     use HasFactory;
 
-    // ✅ Columns that are safe to fill via create() or update()
+    // Columns that are safe to fill via create() or update()
     protected $fillable = [
         'order_id',
         'user_id',
         'amount',
-        'method',
-        'status',
-        'transaction_id',
-        'transaction_uuid',
+        'method',          // cash or qr
+        'status',          // pending, paid or failed
+        'transaction_id',  // bank reference number for QR payments
         'paid_at',
     ];
 
-    // 🔄 Auto-cast these columns to proper PHP types
+    // Auto-cast these columns to proper PHP types
     protected $casts = [
         'amount'  => 'decimal:2',   // e.g. 150.00
-        'paid_at' => 'datetime',    // Converts DB timestamp to Carbon date object
+        'paid_at' => 'datetime',    // Converts DB timestamp to a Carbon date object
     ];
 
     // -------------------------------------------------------

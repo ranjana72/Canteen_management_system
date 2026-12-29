@@ -8,10 +8,14 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
     {{-- DataTables --}}
-    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.11/css/jquery.dataTables.min.css">
+    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.11/css/jquery.dataTables.min.css"
+          integrity="sha384-1QCPE0Isvkd7i/DO1KTZ5GqTLhlGv8kAWBNQDo2jFBkImeSuFxZcEPU0SANETyv5"
+          crossorigin="anonymous">
 
     {{-- SweetAlert2 --}}
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.27.0"
+            integrity="sha384-WdtBR2zz7bqD7XThFRnkInABI3H3L//xLaZBRBfkctxaKQo9JbbDW1YrNZrjLdI8"
+            crossorigin="anonymous"></script>
 </head>
 
 <body class="bg-slate-50 min-h-screen text-slate-800 antialiased">
@@ -379,8 +383,12 @@
     </div>
 
     {{-- jQuery (required by DataTables) --}}
-    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-    <script src="https://cdn.datatables.net/1.13.11/js/jquery.dataTables.min.js"></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"
+            integrity="sha384-1H217gwSVyLSIfaLxHbE7dRb3v4mYCKbpQvzx0cegeju1MVsGrX5xXxAvs/HgeFs"
+            crossorigin="anonymous"></script>
+    <script src="https://cdn.datatables.net/1.13.11/js/jquery.dataTables.min.js"
+            integrity="sha384-xbKh5PcHqYD2znaTJ+mPamIq8ERw8yRfp72NI8CGRg51FffJAXidmePtdkmCjEh9"
+            crossorigin="anonymous"></script>
 
     <script>
         document.getElementById('sidebar-toggle')?.addEventListener('click', function () {
@@ -414,12 +422,23 @@
                     bellBadge.classList.remove('hidden');
                     bellBadge.classList.add('flex');
 
-                    bellList.innerHTML = items.map(n => `
-                        <div class="px-4 py-3">
-                            <p class="text-[13px] font-semibold text-slate-800">${n.title}</p>
-                            <p class="text-[12px] text-slate-500 mt-0.5">${n.message}</p>
-                        </div>
-                    `).join('');
+                    bellList.textContent = '';
+                    items.forEach(n => {
+                        const row = document.createElement('div');
+                        row.className = 'px-4 py-3';
+
+                        const title = document.createElement('p');
+                        title.className = 'text-[13px] font-semibold text-slate-800';
+                        title.textContent = n.title ?? '';
+
+                        const message = document.createElement('p');
+                        message.className = 'text-[12px] text-slate-500 mt-0.5';
+                        message.textContent = n.message ?? '';
+
+                        row.appendChild(title);
+                        row.appendChild(message);
+                        bellList.appendChild(row);
+                    });
                 })
                 .catch(() => {
                     bellList.innerHTML = '<p class="px-4 py-6 text-center text-[13px] text-slate-400">Could not load notifications.</p>';

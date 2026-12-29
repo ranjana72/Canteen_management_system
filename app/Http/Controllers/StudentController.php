@@ -67,9 +67,10 @@ class StudentController extends Controller
             ->get();
 
         // ---------------------------------------------------
-        // Latest Announcement
+        // Latest Announcement — global announcements only
+        // (personal "order ready" notifications live in the bell)
         // ---------------------------------------------------
-        $announcement = Notification::latest()->first();
+        $announcement = Notification::whereNull('user_id')->latest()->first();
 
         return view('student.dashboard', compact(
             'todaysMenu',

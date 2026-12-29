@@ -54,6 +54,15 @@ class MenuItemController extends Controller
             'price'        => 'required|numeric|min:0',
             'image'        => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'is_available' => 'required|in:0,1',
+            // How many plates are currently available. 0 = out of stock.
+            'stock'        => 'required|integer|min:0|max:100000',
+            // Set by the kitchen. Empty = no limit set. 100 is only a safety cap against typos.
+            'max_quantity' => 'nullable|integer|min:1|max:100',
+        ], [
+            'stock.min'        => 'Stock quantity cannot be negative.',
+            'stock.max'        => 'Stock quantity is too large.',
+            'max_quantity.min' => 'Maximum per order must be at least 1.',
+            'max_quantity.max' => 'Maximum per order cannot be more than 100.',
         ]);
 
         if ($request->hasFile('image')) {
@@ -61,6 +70,7 @@ class MenuItemController extends Controller
         }
 
         $validated['is_available'] = (bool) $validated['is_available'];
+        $validated['stock']        = (int) $validated['stock'];
 
         MenuItem::create($validated);
 
@@ -71,14 +81,6 @@ class MenuItemController extends Controller
 
         return redirect()->route($route)
                          ->with('success', 'Menu item added successfully.');
-    }
-
-    /**
-     * show() — Show a single menu item
-     */
-    public function show(MenuItem $menuItem)
-    {
-        return view('admin.menu-items.show', compact('menuItem'));
     }
 
     /**
@@ -100,6 +102,13 @@ class MenuItemController extends Controller
             'price'        => 'required|numeric|min:0',
             'image'        => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'is_available' => 'required|in:0,1',
+            'stock'        => 'required|integer|min:0|max:100000',
+            'max_quantity' => 'nullable|integer|min:1|max:100',
+        ], [
+            'stock.min'        => 'Stock quantity cannot be negative.',
+            'stock.max'        => 'Stock quantity is too large.',
+            'max_quantity.min' => 'Maximum per order must be at least 1.',
+            'max_quantity.max' => 'Maximum per order cannot be more than 100.',
         ]);
 
         if ($request->hasFile('image')) {
@@ -114,6 +123,7 @@ class MenuItemController extends Controller
         }
 
         $validated['is_available'] = (bool) $validated['is_available'];
+        $validated['stock']        = (int) $validated['stock'];
 
         $menuItem->update($validated);
 
@@ -163,15 +173,27 @@ class MenuItemController extends Controller
      */
     public function toggleStock(MenuItem $menuItem)
     {
-        $menuItem->update(['is_available' => ! $menuItem->is_available]);
-
         $route = auth()->user()->role === 'kitchen'
             ? 'kitchen.menu-items.index'
             : 'admin.menu-items.index';
 
-        $status = $menuItem->is_available ? 'marked available' : 'marked out of stock';
+        // Currently orderable (enabled and stock remaining) -> mark unavailable.
+        if ($menuItem->isOrderable()) {
+            $menuItem->update(['is_available' => false]);
+
+            return redirect()->route($route)
+                             ->with('success', "{$menuItem->name} marked out of stock.");
+        }
+
+        // Enabling requires actual stock; otherwise the item would stay sold out.
+        if ($menuItem->stock <= 0) {
+            return redirect()->route($route)
+                             ->with('error', "Set a stock quantity for {$menuItem->name} before marking it available.");
+        }
+
+        $menuItem->update(['is_available' => true]);
 
         return redirect()->route($route)
-                         ->with('success', "{$menuItem->name} {$status}.");
+                         ->with('success', "{$menuItem->name} marked available.");
     }
 }

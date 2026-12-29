@@ -12,6 +12,18 @@
     <p class="text-sm text-gray-400 mt-1">Placed on {{ $order->created_at->format('d M Y, h:i A') }}</p>
 </div>
 
+@if(session('success'))
+    <div class="mb-4 px-4 py-3 bg-green-50 border border-green-200 text-green-700 text-sm rounded-lg">
+        {{ session('success') }}
+    </div>
+@endif
+
+@if(session('error'))
+    <div class="mb-4 px-4 py-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">
+        {{ session('error') }}
+    </div>
+@endif
+
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
     {{-- Items --}}

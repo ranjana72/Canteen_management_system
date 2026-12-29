@@ -50,6 +50,14 @@ class FeedbackController extends Controller
      */
     public function create(Order $order)
     {
+        abort_unless($order->user_id === Auth::id(), 403);
+        abort_unless(in_array($order->status, ['ready', 'delivered'], true), 403, 'You can only review orders that are ready or delivered.');
+
+        if ($order->feedbacks()->where('user_id', Auth::id())->exists()) {
+            return redirect()->route('student.feedback.index')
+                ->with('error', 'You have already submitted feedback for this order.');
+        }
+
         return view('student.feedback.create', compact('order'));
     }
 
@@ -59,19 +67,27 @@ class FeedbackController extends Controller
      */
     public function store(Request $request, Order $order)
     {
+        abort_unless($order->user_id === Auth::id(), 403);
+        abort_unless(in_array($order->status, ['ready', 'delivered'], true), 403, 'You can only review orders that are ready or delivered.');
+
+        if ($order->feedbacks()->where('user_id', Auth::id())->exists()) {
+            return redirect()->route('student.feedback.index')
+                ->with('error', 'You have already submitted feedback for this order.');
+        }
+
         $validated = $request->validate([
             'rating'  => 'required|integer|min:1|max:5',
             'comment' => 'nullable|string|max:1000',
         ]);
 
         Feedback::create([
-            'user_id'  => auth()->id(),
+            'user_id'  => Auth::id(),
             'order_id' => $order->id,
             'rating'   => $validated['rating'],
             'comment'  => $validated['comment'] ?? null,
         ]);
 
-        return back()->with('success', 'Thanks for your feedback!');
+        return redirect()->route('student.feedback.index')->with('success', 'Thanks for your feedback!');
     }
 
     /**

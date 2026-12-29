@@ -37,8 +37,14 @@
             {{ $item->description ?? 'No description available.' }}
         </p>
 
-        <div class="mt-3 pt-3 border-t border-slate-100">
-            @if($item->is_available)
+        @php $inStock = $item->isOrderable(); @endphp
+        <p class="mt-1 text-[12px] font-medium {{ $inStock ? 'text-slate-500' : 'text-red-500' }}">
+            {{ $inStock ? $item->stock . ' ' . Str::plural('plate', $item->stock) . ' left' : 'Sold out' }}
+        </p>
+
+        {{-- Status badge on the left, Order button on the right --}}
+        <div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+            @if($inStock)
                 <span class="inline-flex items-center gap-1.5 text-[12px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                     Available
@@ -49,7 +55,18 @@
                     Out of stock
                 </span>
             @endif
+
+            {{-- Order button: students only, and only for available items --}}
+            @if($inStock && auth()->check() && auth()->user()->role === 'student')
+                <a href="{{ route('student.orders.create', ['item' => $item->id]) }}"
+                   class="inline-flex items-center gap-1.5 bg-[#002147] hover:bg-[#003a75] text-white text-[12px] font-semibold px-3 py-1.5 rounded-md transition-colors">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                    </svg>
+                    Order
+                </a>
+            @endif
         </div>
-        
+
     </div>
 </div>

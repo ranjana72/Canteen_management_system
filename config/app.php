@@ -123,4 +123,20 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Seeder Accounts
+    |--------------------------------------------------------------------------
+    |
+    | Read through config so values keep working after `php artisan config:cache`.
+    |
+    */
+
+    'seed' => [
+        'admin_email'     => env('SEED_ADMIN_EMAIL', 'admin@canteen.com'),
+        'admin_password'  => env('SEED_ADMIN_PASSWORD'),
+        'kitchen_email'   => env('SEED_KITCHEN_EMAIL', 'kitchen@canteen.com'),
+        'kitchen_password' => env('SEED_KITCHEN_PASSWORD'),
+    ],
+
 ];

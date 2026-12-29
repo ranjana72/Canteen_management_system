@@ -11,11 +11,11 @@ class User extends Authenticatable
     use HasFactory, Notifiable;
 
     // ✅ Columns that are safe to fill via create() or update()
+    // Note: 'role' is intentionally excluded to prevent mass-assignment privilege escalation.
     protected $fillable = [
         'name',
         'email',
         'password',
-        'role',
         'phone',
     ];
 

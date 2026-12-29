@@ -17,6 +17,7 @@ class MenuItem extends Model
         'image',
         'is_available',
         'stock',
+        'max_quantity',   // most of this item one order may contain (NULL = no limit set)
     ];
 
     // 🔄 Auto-cast these columns to proper PHP types
@@ -24,7 +25,16 @@ class MenuItem extends Model
         'price'        => 'decimal:2',   // Always 2 decimal places e.g. 45.00
         'is_available' => 'boolean',     // Converts 1/0 to true/false
         'stock'        => 'integer',
+        'max_quantity' => 'integer',
     ];
+
+    /**
+     * An item can be ordered only when staff have it enabled AND stock remains.
+     */
+    public function isOrderable(): bool
+    {
+        return $this->is_available && $this->stock > 0;
+    }
 
     // -------------------------------------------------------
     // RELATIONSHIPS

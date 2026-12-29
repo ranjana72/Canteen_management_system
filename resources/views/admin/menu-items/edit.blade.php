@@ -40,6 +40,33 @@
         </div>
 
         <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">
+                Stock quantity</label>
+            <input type="number" name="stock" value="{{ old('stock', $menuItem->stock) }}"
+                min="0" max="100000" step="1" required
+                class="w-full px-4 py-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-400
+                       {{ $errors->has('stock') ? 'border-red-400' : 'border-gray-300' }}">
+            <p class="mt-1 text-xs text-gray-400">
+                Current plates available. Reduced automatically when orders are placed, restored when an order is cancelled. Set to 0 to mark out of stock.
+            </p>
+            @error('stock') <p class="mt-1 text-xs text-red-500">{{ $message }}</p> @enderror
+        </div>
+
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">
+                Max per order <span class="text-gray-400 font-normal">(optional)</span>
+            </label>
+            <input type="number" name="max_quantity" value="{{ old('max_quantity', $menuItem->max_quantity) }}"
+                min="1" max="100" placeholder="No limit"
+                class="w-full px-4 py-2.5 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-400
+                       {{ $errors->has('max_quantity') ? 'border-red-400' : 'border-gray-300' }}">
+            <p class="mt-1 text-xs text-gray-400">
+                The most plates of this item one student can order at once (1 to 100). Leave empty for no limit.
+            </p>
+            @error('max_quantity') <p class="mt-1 text-xs text-red-500">{{ $message }}</p> @enderror
+        </div>
+
+        <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">Photo</label>
             @if($menuItem->image)
                 <img id="image-preview" src="{{ asset('storage/' . $menuItem->image) }}" alt="Current photo"
@@ -47,7 +74,7 @@
                 <p class="text-xs text-gray-400 mb-2 text-center">Upload a new photo to replace the current one.</p>
             @endif
             <input type="file" name="image" accept="image/*"
-                onchange="const f=this.files[0]; if(f){document.getElementById('image-preview').src = URL.createObjectURL(f);}"
+                onchange="const f=this.files[0]; const p=document.getElementById('image-preview'); if(f && p){p.src = URL.createObjectURL(f);}"
                 class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0
                        file:text-sm file:font-medium file:bg-orange-50 file:text-orange-600 hover:file:bg-orange-100">
         </div>

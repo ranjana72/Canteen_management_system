@@ -15,15 +15,22 @@ class ReportController extends Controller
      */
     public function daily(Request $request)
     {
-        $date = $request->query('date') ? \Carbon\Carbon::parse($request->query('date')) : today();
+        $validated = $request->validate([
+            'date' => 'nullable|date',
+        ]);
+
+        $date = !empty($validated['date'])
+            ? \Carbon\Carbon::parse($validated['date'])
+            : today();
 
         $orders = Order::with(['orderItems.menuItem', 'user'])
                        ->whereDate('created_at', $date)
                        ->latest()
                        ->get();
 
+        $activeOrders = $orders->where('status', '!=', 'cancelled');
         $totalOrders  = $orders->count();
-        $totalRevenue = $orders->sum('total_amount');
+        $totalRevenue = $activeOrders->sum('total_amount');
 
         $statusBreakdown = $orders->groupBy('status')->map->count();
 
@@ -31,6 +38,7 @@ class ReportController extends Controller
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->join('menu_items', 'menu_items.id', '=', 'order_items.menu_item_id')
             ->whereDate('orders.created_at', $date)
+            ->where('orders.status', '!=', 'cancelled')
             ->select('menu_items.name', DB::raw('SUM(order_items.quantity) as total_qty'), DB::raw('SUM(order_items.subtotal) as total_revenue'))
             ->groupBy('menu_items.name')
             ->orderByDesc('total_qty')
@@ -52,15 +60,25 @@ class ReportController extends Controller
      */
     public function sales(Request $request)
     {
-        $from = $request->query('from')
-            ? \Carbon\Carbon::parse($request->query('from'))
+        $validated = $request->validate([
+            'from' => 'nullable|date',
+            'to'   => 'nullable|date|after_or_equal:from',
+        ]);
+
+        $from = !empty($validated['from'])
+            ? \Carbon\Carbon::parse($validated['from'])
             : today()->subDays(6);
 
-        $to = $request->query('to')
-            ? \Carbon\Carbon::parse($request->query('to'))
+        $to = !empty($validated['to'])
+            ? \Carbon\Carbon::parse($validated['to'])
             : today();
 
+        if ($from->diffInDays($to) > 366) {
+            return back()->withErrors(['to' => 'Date range cannot exceed 366 days.']);
+        }
+
         $dailySales = Order::whereBetween('created_at', [$from->copy()->startOfDay(), $to->copy()->endOfDay()])
+            ->where('status', '!=', 'cancelled')
             ->select(DB::raw('DATE(created_at) as day'), DB::raw('SUM(total_amount) as revenue'), DB::raw('COUNT(*) as order_count'))
             ->groupBy('day')
             ->orderBy('day')
@@ -89,22 +107,31 @@ class ReportController extends Controller
      */
     public function items(Request $request)
     {
-        $from = $request->query('from')
-            ? \Carbon\Carbon::parse($request->query('from'))
+        $validated = $request->validate([
+            'from' => 'nullable|date',
+            'to'   => 'nullable|date|after_or_equal:from',
+            'sort' => 'nullable|in:qty,revenue,name',
+        ]);
+
+        $from = !empty($validated['from'])
+            ? \Carbon\Carbon::parse($validated['from'])
             : today()->subDays(29);
 
-        $to = $request->query('to')
-            ? \Carbon\Carbon::parse($request->query('to'))
+        $to = !empty($validated['to'])
+            ? \Carbon\Carbon::parse($validated['to'])
             : today();
 
-        $sort = in_array($request->query('sort'), ['qty', 'revenue', 'name'])
-            ? $request->query('sort')
-            : 'qty';
+        if ($from->diffInDays($to) > 366) {
+            return back()->withErrors(['to' => 'Date range cannot exceed 366 days.']);
+        }
+
+        $sort = $validated['sort'] ?? 'qty';
 
         $query = DB::table('order_items')
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
             ->join('menu_items', 'menu_items.id', '=', 'order_items.menu_item_id')
             ->whereBetween('orders.created_at', [$from->copy()->startOfDay(), $to->copy()->endOfDay()])
+            ->where('orders.status', '!=', 'cancelled')
             ->select(
                 'menu_items.id',
                 'menu_items.name',

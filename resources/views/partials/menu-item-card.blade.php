@@ -28,12 +28,13 @@
     </div>
 
     {{-- Content --}}
+    @php $inStock = $item->isOrderable(); @endphp
     <div class="p-4">
         <div class="flex items-start justify-between gap-2 mb-1">
             <h3 class="font-semibold text-slate-800 text-[15px] leading-snug truncate">
                 {{ $item->name }}
             </h3>
-            @if($item->is_available)
+            @if($inStock)
                 <span class="shrink-0 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                     Available
@@ -50,6 +51,10 @@
             {{ $item->description ?? 'No description available.' }}
         </p>
 
+        <p class="mt-1 text-[11px] font-medium {{ $item->stock > 5 ? 'text-slate-500' : 'text-red-500' }}">
+            {{ $item->stock }} {{ Str::plural('plate', $item->stock) }} left
+        </p>
+
         {{-- Actions: only for kitchen/admin managing the menu --}}
         @if(isset($routePrefix))
             <div class="mt-3 pt-3 border-t border-slate-100 flex items-center gap-2">
@@ -58,7 +63,7 @@
                 <form action="{{ route($routePrefix.'.menu-items.toggle-stock', $item) }}" method="POST" class="flex-1">
                     @csrf
                     @method('PATCH')
-                    @if($item->is_available)
+                    @if($inStock)
                         <button type="submit"
                             class="w-full text-[13px] font-medium px-3 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition-colors">
                             Mark out of stock

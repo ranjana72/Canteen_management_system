@@ -8,6 +8,14 @@
     <h1 class="text-2xl font-bold text-gray-800 mt-2">Update Payment Status</h1>
 </div>
 
+@if($errors->any())
+    <div class="mb-4 px-4 py-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg max-w-lg">
+        @foreach($errors->all() as $error)
+            <div>{{ $error }}</div>
+        @endforeach
+    </div>
+@endif
+
 <div class="bg-white rounded-xl border border-gray-200 p-6 max-w-lg">
 
     {{-- Payment info --}}
@@ -34,7 +42,7 @@
 
         <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">
-                Transaction ID <span class="text-gray-400">(optional, for online payments)</span>
+                Bank Reference No. <span class="text-gray-400">(required when marking a QR payment as paid)</span>
             </label>
             <input type="text" name="transaction_id" value="{{ old('transaction_id', $payment->transaction_id) }}"
                 placeholder="Gateway reference number"
